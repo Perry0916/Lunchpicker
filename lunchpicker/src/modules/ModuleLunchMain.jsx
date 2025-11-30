@@ -2,6 +2,22 @@
 import { useState } from "react";
 import { geocodeAddress, fetchNearbyRestaurants } from "../api/locationApi";
 
+import { useState } from "react";
+import { geocodeAddress, fetchNearbyRestaurants } from "../api/locationApi";
+
+// 🔸 從 localStorage 讀出黑名單關鍵字
+function loadBlacklistKeywords() {
+  try {
+    const raw = localStorage.getItem("lunchpicker_blacklist");
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    console.error("讀取黑名單失敗", e);
+    return [];
+  }
+}
+
+
 export default function ModuleLunchMain() {
   const [address, setAddress] = useState("");
   const [infoMsg, setInfoMsg] = useState("");
@@ -88,13 +104,38 @@ export default function ModuleLunchMain() {
   }
 
   // 開始抽籤
+   // 開始抽籤（套用黑名單）
   function handleStartDraw() {
     if (!restaurants.length) {
       setInfoMsg("目前沒有可抽籤的餐廳，請先搜尋一個地點");
       return;
     }
-    const idx = Math.floor(Math.random() * restaurants.length);
-    const r = restaurants[idx];
+
+    // 讀出黑名單關鍵字（例如：["火鍋","燒烤"]）
+    const blacklist = loadBlacklistKeywords();
+
+    // 如果沒有設黑名單，就直接用原本餐廳清單抽
+    let candidates = restaurants;
+
+    if (blacklist.length > 0) {
+      // 🔸 把名稱或類型中「有包含黑名單任何一個關鍵字」的餐廳排除
+      candidates = restaurants.filter((r) => {
+        const name = (r.name || "").toString();
+        const cuisine = (r.cuisine || "").toString();
+        const text = `${name} ${cuisine}`;
+        return !blacklist.some((word) => text.includes(word));
+      });
+    }
+
+    if (!candidates.length) {
+      // 全部都被黑名單擋掉了
+      setPicked(null);
+      setInfoMsg("所有餐廳都被黑名單排除了，請調整黑名單或放寬搜尋範圍");
+      return;
+    }
+
+    const idx = Math.floor(Math.random() * candidates.length);
+    const r = candidates[idx];
     setPicked(r);
     setInfoMsg(`已隨機選出一間餐廳 👇`);
   }
